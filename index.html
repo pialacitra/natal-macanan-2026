@@ -48,7 +48,7 @@ button:focus-visible{outline:3px solid var(--film);outline-offset:3px}
   <img id="preview" alt="Hasil foto">
   <div class="flash" id="flash"></div>
   <div class="msg" id="denied">
-    <p>Kamera tidak bisa dibuka. Izinkan akses kamera di browser, atau ambil foto lewat kamera bawaan HP.</p>
+    <p><p id="errtext">Kamera tidak bisa dibuka.</p>.</p>
     <label class="alt">Buka kamera HP<input type="file" id="fallback" accept="image/*" capture="environment" hidden></label>
   </div>
   <div class="toast" id="toast"></div>
@@ -89,15 +89,21 @@ function toast(text, err){
 }
 
 async function startCam(){
+  if(stream) stream.getTracks().forEach(t => t.stop());
   try{
-    if(stream) stream.getTracks().forEach(t => t.stop());
-    stream = await navigator.mediaDevices.getUserMedia({
-      video:{facingMode:{ideal:facing}, width:{ideal:1920}, height:{ideal:1920}}, audio:false
-    });
+    try{
+      stream = await navigator.mediaDevices.getUserMedia({
+        video:{facingMode:{ideal:facing}}, audio:false
+      });
+    }catch(e1){
+      stream = await navigator.mediaDevices.getUserMedia({video:true, audio:false});
+    }
     video.srcObject = stream;
     video.classList.toggle("front", facing === "user");
+    await video.play().catch(() => {});
     $("denied").classList.remove("on");
   }catch(e){
+    $("errtext").textContent = "Kamera gagal dibuka (" + e.name + "). Izinkan akses kamera, atau ambil foto lewat kamera bawaan HP.";
     $("denied").classList.add("on");
   }
 }
