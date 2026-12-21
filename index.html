@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Kamera Tamu</title>
+<style>
+:root{--bg:#15181f;--body:#22262f;--film:#f2c230;--shutter:#e03a3a;--ink:#f4f4f1;--mute:#9aa0ac;--ok:#4cc38a}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%;background:var(--bg);color:var(--ink);font-family:"Trebuchet MS","Segoe UI",system-ui,sans-serif}
+body{display:flex;flex-direction:column;max-width:520px;margin:0 auto;padding:env(safe-area-inset-top) 14px env(safe-area-inset-bottom)}
+header{padding:14px 2px 10px;display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+h1{font-size:1.15rem;font-weight:800;letter-spacing:.2px}
+.count{background:var(--film);color:#1b1b1b;font-weight:800;font-size:.85rem;padding:3px 10px;border-radius:4px}
+.view{position:relative;flex:1;min-height:0;background:#000;border-radius:14px;overflow:hidden;border:6px solid var(--body)}
+video,#preview{width:100%;height:100%;object-fit:cover;display:block}
+video.front{transform:scaleX(-1)}
+#preview{display:none}
+.msg{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:28px;text-align:center;background:rgba(0,0,0,.82);line-height:1.5}
+.msg.on{display:flex}
+.bar{display:flex;align-items:center;justify-content:space-between;padding:18px 6px 16px;min-height:112px}
+button{font:inherit;color:var(--ink);border:0;cursor:pointer}
+button:focus-visible{outline:3px solid var(--film);outline-offset:3px}
+.side{width:64px;height:48px;background:var(--body);border-radius:10px;font-size:.8rem;font-weight:700}
+.side:disabled{opacity:.35}
+#shutter{width:84px;height:84px;border-radius:50%;background:var(--ink);border:6px solid var(--body);box-shadow:0 0 0 4px var(--shutter) inset;transition:transform .08s}
+#shutter:active{transform:scale(.92)}
+.pbar{display:none;gap:10px;padding:18px 6px 16px;min-height:112px;align-items:center}
+.pbar button{flex:1;height:56px;border-radius:12px;font-weight:800;font-size:1rem}
+#retake{background:var(--body)}
+#send{background:var(--film);color:#1b1b1b}
+#send:disabled{opacity:.6}
+.flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none}
+.flash.go{animation:f .25s}
+@keyframes f{from{opacity:.9}to{opacity:0}}
+.toast{position:absolute;left:12px;right:12px;bottom:12px;padding:10px 14px;border-radius:10px;background:var(--ok);color:#06241a;font-weight:700;text-align:center;opacity:0;transform:translateY(8px);transition:.25s;pointer-events:none}
+.toast.on{opacity:1;transform:none}
+.toast.err{background:var(--shutter);color:#fff}
+.alt{background:var(--film);color:#1b1b1b;font-weight:800;padding:12px 20px;border-radius:10px;display:inline-block}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<header><h1 id="title"></h1><span class="count" id="count">0 foto</span></header>
+
+<div class="view">
+  <video id="video" autoplay playsinline muted></video>
+  <img id="preview" alt="Hasil foto">
+  <div class="flash" id="flash"></div>
+  <div class="msg" id="denied">
+    <p>Kamera tidak bisa dibuka. Izinkan akses kamera di browser, atau ambil foto lewat kamera bawaan HP.</p>
+    <label class="alt">Buka kamera HP<input type="file" id="fallback" accept="image/*" capture="environment" hidden></label>
+  </div>
+  <div class="toast" id="toast"></div>
+</div>
+
+<div class="bar" id="bar">
+  <button class="side" id="flip">Putar</button>
+  <button id="shutter" aria-label="Ambil foto"></button>
+  <span style="width:64px"></span>
+</div>
+<div class="pbar" id="pbar">
+  <button id="retake">Ulangi</button>
+  <button id="send">Kirim foto</button>
+</div>
+
+<canvas id="canvas" hidden></canvas>
+
+<script>
+// ====== PENGATURAN ======
+const CONFIG = {
+  EVENT_TITLE: "Foto Natal 2026",              // judul yang tampil di atas
+  APPS_SCRIPT_URL: "APPS_SCRIPT_URL: "https://script.google.com/macros/s/xxxx/exec",", // URL dari deploy Apps Script
+  MAX_SIDE: 1600,                        // sisi terpanjang foto (px)
+  QUALITY: 0.85                          // kualitas JPEG 0-1
+};
+// ========================
+
+const $ = id => document.getElementById(id);
+const video = $("video"), canvas = $("canvas"), preview = $("preview");
+let stream = null, facing = "environment", blob = null, sent = 0;
+
+$("title").textContent = CONFIG.EVENT_TITLE;
+document.title = CONFIG.EVENT_TITLE;
+
+function toast(text, err){
+  const t = $("toast"); t.textContent = text; t.className = "toast on" + (err ? " err" : "");
+  clearTimeout(toast.id); toast.id = setTimeout(() => t.className = "toast", 2400);
+}
+
+async function startCam(){
+  try{
+    if(stream) stream.getTracks().forEach(t => t.stop());
+    stream = await navigator.mediaDevices.getUserMedia({
+      video:{facingMode:{ideal:facing}, width:{ideal:1920}, height:{ideal:1920}}, audio:false
+    });
+    video.srcObject = stream;
+    video.classList.toggle("front", facing === "user");
+    $("denied").classList.remove("on");
+  }catch(e){
+    $("denied").classList.add("on");
+  }
+}
+
+function showPreview(b){
+  blob = b;
+  preview.src = URL.createObjectURL(b);
+  preview.style.display = "block"; video.style.display = "none";
+  $("bar").style.display = "none"; $("pbar").style.display = "flex";
+  $("denied").classList.remove("on");
+}
+function backToCam(){
+  blob = null; preview.style.display = "none"; video.style.display = "block";
+  $("bar").style.display = "flex"; $("pbar").style.display = "none";
+  $("send").disabled = false; $("send").textContent = "Kirim foto";
+  if(!stream || !stream.active) startCam();
+}
+
+function toBlob(source, w, h, mirror){
+  const scale = Math.min(1, CONFIG.MAX_SIDE / Math.max(w, h));
+  canvas.width = Math.round(w * scale); canvas.height = Math.round(h * scale);
+  const ctx = canvas.getContext("2d");
+  if(mirror){ ctx.translate(canvas.width, 0); ctx.scale(-1, 1); }
+  ctx.drawImage(source, 0, 0, canvas.width, canvas.height);
+  return new Promise(r => canvas.toBlob(r, "image/jpeg", CONFIG.QUALITY));
+}
+
+$("shutter").onclick = async () => {
+  if(!video.videoWidth) return;
+  $("flash").classList.remove("go"); void $("flash").offsetWidth; $("flash").classList.add("go");
+  showPreview(await toBlob(video, video.videoWidth, video.videoHeight, facing === "user"));
+};
+
+$("fallback").onchange = async e => {
+  const f = e.target.files[0]; if(!f) return;
+  const img = await createImageBitmap(f);
+  showPreview(await toBlob(img, img.width, img.height, false));
+  e.target.value = "";
+};
+
+$("flip").onclick = () => { facing = facing === "user" ? "environment" : "user"; startCam(); };
+$("retake").onclick = backToCam;
+
+function toBase64(b){
+  return new Promise(res => { const r = new FileReader(); r.onload = () => res(r.result.split(",")[1]); r.readAsDataURL(b); });
+}
+
+$("send").onclick = async () => {
+  if(!blob) return;
+  $("send").disabled = true; $("send").textContent = "Mengirim...";
+  try{
+    const data = await toBase64(blob);
+    const res = await fetch(CONFIG.APPS_SCRIPT_URL, {
+      method:"POST",
+      body: JSON.stringify({ filename:"foto_" + Date.now() + ".jpg", mimeType:"image/jpeg", data })
+    });
+    const json = await res.json();
+    if(!json.ok) throw new Error(json.error || "gagal");
+    sent++; $("count").textContent = sent + " foto";
+    backToCam(); toast("Foto terkirim!");
+  }catch(e){
+    $("send").disabled = false; $("send").textContent = "Coba kirim lagi";
+    toast("Gagal kirim. Cek sinyal lalu coba lagi.", true);
+  }
+};
+
+if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){ $("denied").classList.add("on"); }
+else startCam();
+</script>
+</body>
+</html>
