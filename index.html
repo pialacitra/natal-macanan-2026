@@ -166,7 +166,7 @@ $("send").onclick = async () => {
     backToCam(); toast("Foto terkirim!");
   }catch(e){
     $("send").disabled = false; $("send").textContent = "Coba kirim lagi";
-    toast("Gagal kirim. Cek sinyal lalu coba lagi.", true);
+    toast("Gagal: " + e.message, true);
   }
 };
 
