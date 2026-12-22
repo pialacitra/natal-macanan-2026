@@ -12,7 +12,7 @@ body{display:flex;flex-direction:column;max-width:520px;margin:0 auto;padding:en
 header{padding:14px 2px 10px;display:flex;justify-content:space-between;align-items:baseline;gap:10px}
 h1{font-size:1.15rem;font-weight:800;letter-spacing:.2px}
 .count{background:var(--film);color:#1b1b1b;font-weight:800;font-size:.85rem;padding:3px 10px;border-radius:4px}
-.view{position:relative;flex:1;min-height:0;background:#000;border-radius:14px;overflow:hidden;border:6px solid var(--body)}
+.view{position:relative;flex:none;width:min(100%,calc((100dvh - 270px) * .75));aspect-ratio:3/4;margin:0 auto;background:#000;border-radius:14px;overflow:hidden;border:6px solid var(--body)}
 video,#preview{width:100%;height:100%;object-fit:cover;display:block}
 video.front{transform:scaleX(-1)}
 #preview{display:none}
@@ -122,19 +122,23 @@ function backToCam(){
   if(!stream || !stream.active) startCam();
 }
 
-function toBlob(source, w, h, mirror){
-  const scale = Math.min(1, CONFIG.MAX_SIDE / Math.max(w, h));
-  canvas.width = Math.round(w * scale); canvas.height = Math.round(h * scale);
+function toBlob(source, w, h, mirror, portrait){
+  const r = portrait ? 3/4 : (w >= h ? 4/3 : 3/4);
+  let cw = w, ch = h;
+  if(w/h > r){ cw = Math.round(h * r); } else { ch = Math.round(w / r); }
+  const sx = Math.round((w - cw) / 2), sy = Math.round((h - ch) / 2);
+  const scale = Math.min(1, CONFIG.MAX_SIDE / Math.max(cw, ch));
+  canvas.width = Math.round(cw * scale); canvas.height = Math.round(ch * scale);
   const ctx = canvas.getContext("2d");
   if(mirror){ ctx.translate(canvas.width, 0); ctx.scale(-1, 1); }
-  ctx.drawImage(source, 0, 0, canvas.width, canvas.height);
-  return new Promise(r => canvas.toBlob(r, "image/jpeg", CONFIG.QUALITY));
+  ctx.drawImage(source, sx, sy, cw, ch, 0, 0, canvas.width, canvas.height);
+  return new Promise(res => canvas.toBlob(res, "image/jpeg", CONFIG.QUALITY));
 }
 
 $("shutter").onclick = async () => {
   if(!video.videoWidth) return;
   $("flash").classList.remove("go"); void $("flash").offsetWidth; $("flash").classList.add("go");
-  showPreview(await toBlob(video, video.videoWidth, video.videoHeight, facing === "user"));
+  showPreview(await toBlob(video, video.videoWidth, video.videoHeight, facing === "user", true));
 };
 
 $("fallback").onchange = async e => {
