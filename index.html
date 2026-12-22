@@ -235,7 +235,7 @@ $("send").onclick = async () => {
   }catch(e){
     busy = false; $("send").disabled = false; $("retake").disabled = false;
     $("send").textContent = "Coba kirim lagi";
-    toast("Belum berhasil terkirim. Cek sinyal lalu tekan Coba kirim lagi.", true);
+    toast("Gagal: " + e.message, true); dbg("Gagal kirim: " + e.message);
   }
 };
 
